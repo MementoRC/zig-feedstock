@@ -957,7 +957,9 @@ static int run_cc(const char *zig_bin, const char *prog, int mode_is_cxx,
      * 6-element _sysroot_flags group at :36. */
     const char *sysroot_flags[6];
     int n_sysroot_flags = 0;
-    if (zig_sysroot_is_dir(sysroot)) {
+    /* Windows targets never use the linux CONDA_BUILD_SYSROOT (mingw
+     * sysroot mode returned above and is separate). */
+    if (strstr(zig_target, "-windows") == NULL && zig_sysroot_is_dir(sysroot)) {
         sysroot_flags[n_sysroot_flags++] = "-isysroot";
         sysroot_flags[n_sysroot_flags++] = sysroot;
         sysroot_flags[n_sysroot_flags++] = build_l_flag(sysroot, "/usr/lib64");
