@@ -9,8 +9,8 @@
 # (Convention shared with the 0.16 track's own PATCH_MANIFEST.yaml.)
 
 # PATCH_MANIFEST.yaml -- tracked under recipe/, ships with the feedstock.
-# 36 rows total: 35 patch rows, each a patch in recipe/recipe.yaml's
-# source.patches list (counted from this file: 12 unconditional, 7 if:linux
+# 38 rows total: 37 patch rows, each a patch in recipe/recipe.yaml's
+# source.patches list (counted from this file: 13 unconditional, 8 if:linux
 # common, 2 if:linux ppc64le-group, 13 if:not unix), plus 1 non-patch row
 # (its `file:` value ends "(NOT A PATCH)") covering a build.sh lever that
 # carries the same retire-or-keep question (convention shared with the
@@ -184,6 +184,30 @@
   ref: "recipe/NOTES.md 1.4"
   status: DEFENSIBLE
 
+- file: PkgConfig.zig-ignore-wl-flags.patch
+  selector: unconditional
+  purpose: "in lib/std/zig/PkgConfig.zig parse(), skips any -Wl,* Libs token; replaces the old -Wl,-rpath branch that wrongly pushed -rpath into cflags"
+  symptom: "unknown flag: -Wl,-O2 (zig build under forced pkg-config; conda .pc files such as ncursesw.pc carry build LDFLAGS)"
+  tested_by: "recipe/testing/test_zig_build_clink.py (ncursesw-pkgconfig / ncursesw-bare cases)"
+  justification: OBSERVED-FAILURE
+  verify: "ablate; run test_zig_build_clink.py ncursesw-pkgconfig"
+  depends_on: ""
+  cost: ""
+  ref: "recipe/NOTES.md 1.13"
+  status: UNVERIFIED
+
+- file: linux/Maker-Compile.zig-default-allow-so-scripts.patch
+  selector: linux
+  purpose: "in lib/compiler/Maker/Step/Compile.zig, makes zig build pass -fallow-so-scripts by default (orelse graph.allow_so_scripts orelse true); -fno-allow-so-scripts or step.allow_so_scripts = false still wins"
+  symptom: "failed to parse shared library: UnexpectedEndOfFile (zig build against a GNU ld-script .so such as conda's libncursesw.so)"
+  tested_by: "recipe/testing/test_zig_build_clink.py (ncursesw-pkgconfig / ncursesw-bare cases)"
+  justification: OBSERVED-FAILURE
+  verify: "ablate; run test_zig_build_clink.py ncursesw-bare. Consumer-side equivalent on older builds: zig build -fallow-so-scripts"
+  depends_on: "Supersedes linux/link.zig-02-default-allow-so-scripts.patch for zig build (that Query default is never used)."
+  cost: ""
+  ref: "recipe/NOTES.md 1.13"
+  status: UNVERIFIED
+
 - file: linux/llvm.zig-triple-no-glibc-version.patch
   selector: linux
   purpose: "in lib/std/zig/llvm/Builder.zig's tripleForTarget, drops the major.minor.patch glibc-version suffix upstream stitches onto the LLVM target triple for .hurd/.linux glibc-ABI targets"
@@ -210,7 +234,7 @@
 
 - file: linux/link.zig-02-default-allow-so-scripts.patch
   selector: linux
-  purpose: "flips allow_so_scripts default false->true; upstream already has the flag, this patch only changes the default"
+  purpose: "flips allow_so_scripts default false->true; upstream already has the flag, this patch only changes the default. Believed redundant: main.zig always passes .allow_so_scripts explicitly, so the Query default this changes is never used; zig build's effective default now comes from Maker-Compile.zig-default-allow-so-scripts.patch. Removal candidate pending an ablation."
   symptom: ""
   tested_by: ""
   justification: EXTERNAL-CONDITION

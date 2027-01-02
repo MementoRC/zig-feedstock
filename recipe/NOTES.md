@@ -144,6 +144,18 @@ other two. `gccmain-do-global-ctors-guard.patch` itself bounds zig's mingw
 crtbegin/crtend bookends, so this can occur whenever a binary composing
 `__CTOR_LIST__` from multiple objects omits one of those markers.
 
+### 1.13 Patches: PkgConfig.zig-ignore-wl-flags + Maker-Compile.zig-default-allow-so-scripts <a id="patch-zig-build-ncursesw"></a>
+Both fix `zig build` against conda's ncursesw. The Maker-Compile patch is linux-only because the ld-script fixes (link.zig-01/03) ship only in linux packages, and defaulting allow_so_scripts elsewhere could reach upstream's `@panic("TODO")` branches when cross-linking ELF. Conda `.pc`
+files carry build LDFLAGS, so `ncursesw.pc` yields `-Wl,-O2 ...` and forced
+pkg-config failed with `unknown flag: -Wl,-O2`; `lib/std/zig/PkgConfig.zig`
+`parse()` now skips every `-Wl,*` Libs token. conda's `libncursesw.so` is a GNU
+ld script, and `zig build` failed with `failed to parse shared library:
+UnexpectedEndOfFile` because the ld-script fallback in `resolvePathInputLib`
+is gated on `allow_so_scripts`; `lib/compiler/Maker/Step/Compile.zig` now
+defaults it to true (`-fno-allow-so-scripts` or `step.allow_so_scripts = false`
+still wins). On older builds, `zig build -fallow-so-scripts` is the
+consumer-side equivalent of the second patch.
+
 ## 2. Recipe structure
 
 Output layout, context-var semantics, and test-leg purposes.
@@ -270,4 +282,5 @@ ncursesw-pkgconfig (forced pkg-config, the ncdu path) and ncursesw-bare (no
 pkg-config; tinfo symbols must resolve via the ld script or LC_REEXPORT_DYLIB)
 -- win runs zlib and zstd only. Each case prints `REPORT zig-build-clink
 <case> link: PASS|FAIL` and `... run: PASS|FAIL|SKIP` (a run that works only
-with a library path set reports `PASS (needs library path; no rpath)`).
+with a library path set reports `PASS (needs library path; no rpath)`). The
+ncursesw cases are now expected to pass (NOTES.md 1.13).

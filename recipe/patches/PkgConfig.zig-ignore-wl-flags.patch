@@ -1,0 +1,12 @@
+diff -ruN -x build_artifacts -x output -x .pixi -x .git -x '*.orig' -x '*.rej' a/lib/std/zig/PkgConfig.zig b/lib/std/zig/PkgConfig.zig
+--- a/lib/std/zig/PkgConfig.zig	2026-11-02 15:41:32.000000000 -0600
++++ b/lib/std/zig/PkgConfig.zig	2027-01-02 12:00:17.499743208 -0600
+@@ -131,6 +131,8 @@
+             try zig_cflags.append(arena, arg);
+         } else if (mem.cutPrefix(u8, arg, "-Wl,-rpath,")) |rest| {
+             try zig_cflags.appendSlice(arena, &.{ "-rpath", rest });
++        } else if (mem.startsWith(u8, arg, "-Wl,")) {
++            // Other linker flags are not forwardable; ignore.
+         } else if (mem.eql(u8, arg, "-pthread")) {
+             pthread = true;
+         } else {

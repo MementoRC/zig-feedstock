@@ -1,0 +1,11 @@
+--- a/lib/compiler/Maker/Step/Compile.zig
++++ b/lib/compiler/Maker/Step/Compile.zig
+@@ -187,7 +187,7 @@
+     if (graph.reference_trace) |some| {
+         try zig_args.append(gpa, try arena.print("-freference-trace={d}", .{some}));
+     }
+-    try addFlag(gpa, zig_args, "allow-so-scripts", conf_comp.flags2.allow_so_scripts.toBool() orelse graph.allow_so_scripts);
++    try addFlag(gpa, zig_args, "allow-so-scripts", conf_comp.flags2.allow_so_scripts.toBool() orelse graph.allow_so_scripts orelse true);
+
+     try addFlag(gpa, zig_args, "llvm", conf_comp.flags2.use_llvm.toBool());
+     try addFlag(gpa, zig_args, "lld", conf_comp.flags2.use_lld.toBool());
