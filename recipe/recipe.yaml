@@ -2,7 +2,7 @@ schema_version: 1
 
 context:
   # See recipe/NOTES.md 2.1.
-  build_number: 4
+  build_number: 5
   name: zig
   version: "0.17.1"
   abi_version: ${{ (version | split("."))[:2] | join(".") }}
@@ -841,6 +841,31 @@ outputs:
                 - python >=3.10
               run:
                 - llvm-tools ${{ llvm_version }}.*
+
+          # report-only `zig build` probe linking host-prefix C libs; native and emulated lanes
+          - if: is_native or is_cross_target
+            then:
+              - script:
+                  env:
+                    CI: ${{ "yup, it's CI" if xc_unix_w64 else "" }}  # rattler-build#2781
+                    EXPECTED_ZIG_TARGET: ${{ zig_triplet }}
+                    ZIG_EXEC_TRIPLET: ${{ target_triplet if shim_runs_on_target else "" }}
+                  content:
+                    - ${{ "export" if unix else "set" }} PYTHONIOENCODING=utf-8 && python testing/test_zig_build_clink.py
+                requirements:
+                  build:
+                    - python >=3.10
+                  run:
+                    - zlib
+                    - zstd
+                    - pkgconf
+                    - if: linux or osx
+                      then:
+                        - ncurses
+                files:
+                  recipe:
+                    - testing/_test_utils.py
+                    - testing/test_zig_build_clink.py
 
           # unix-hosted win-64 mingw aliases: gnu ABI link + PE checks
           - script:

@@ -257,3 +257,17 @@ The linux libstdc++ contract is covered by `test_cxx_runtime.py`.
 `<triplet>-zig-cc` and compares it to `ZIG_TEST_TARGET_PLATFORM` (exported
 by the `recipe.yaml` osx test script). It FAILs when the host arch cannot
 be determined.
+
+### 2.13 Tests: test_zig_build_clink.py probe <a id="tests-zig-build-clink-probe"></a>
+Report-only (always exits 0 unless zig is missing); runs on native and
+emulated (QEMU, `ZIG_EXEC_TRIPLET` set) lanes, where $ZIG and the built exe run
+through `_run(target=...)` with `EMULATED_TIMEOUT_S`. It runs `zig build` on one
+temp project (`-Dcase=<name>` builds a single exe, so the build runner compiles
+once) whose `build.zig` calls `linkSystemLibrary` against the host prefix,
+with `-Dtarget` taken from `EXPECTED_ZIG_TARGET`; `PKG_CONFIG` names the
+prefix pkgconf and `PKG_CONFIG_LIBDIR` the prefix pkgconfig dirs. Cases: zlib, zstd,
+ncursesw-pkgconfig (forced pkg-config, the ncdu path) and ncursesw-bare (no
+pkg-config; tinfo symbols must resolve via the ld script or LC_REEXPORT_DYLIB)
+-- win runs zlib and zstd only. Each case prints `REPORT zig-build-clink
+<case> link: PASS|FAIL` and `... run: PASS|FAIL|SKIP` (a run that works only
+with a library path set reports `PASS (needs library path; no rpath)`).
