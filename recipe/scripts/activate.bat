@@ -20,6 +20,9 @@ if not "%_CROSS_TARGET_TRIPLET%"=="" (
     set "ZIG_TARGET_TRIPLET=%_CROSS_TARGET_TRIPLET%"
 )
 
+REM === zig -Dtarget triple for the package's target (native and cross) ===
+set "ZIG_BUILD_TARGET=@ZIG_BUILD_TARGET@"
+
 REM === Wrapper directory (pre-installed at build time) ===
 set "_wrapper_dir=%CONDA_PREFIX%\Library\bin"
 

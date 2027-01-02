@@ -37,7 +37,7 @@ function build_zig_with_zig() {
 }
 
 # zig 1708 removed `zig rc`; ship squeek502/resinator as <triplet>-resinator.
-# Bootstrap zig + its OWN std (no --zig-lib); deps vendored in resinator/zig-pkg.
+# Bootstrap zig + a private copy of the snapshot std; deps vendored in resinator/zig-pkg.
 function build_resinator() {
   local zig=$1
   local bin_dir=$2
@@ -47,15 +47,41 @@ function build_resinator() {
   # resinator's auto-includes need the mingw (gnu) ABI
   local rtarget="${ZIG_TRIPLET/-windows-msvc/-windows-gnu}"
 
+  # aro still calls deprecated Io.Terminal.setColor; drop when aro ports to setStyle
+  local src_lib="${zig_build_dir:-${SRC_DIR}/zig-source}/lib"
+  local shim_lib="${SRC_DIR}/_resinator_zig_lib"
+  local term="${shim_lib}/std/Io/Terminal.zig"
+  rm -rf "${shim_lib}"
+  cp -R "${src_lib}" "${shim_lib}" || { echo "[build_resinator] cannot copy ${src_lib}" >&2; return 1; }
+  if grep -q '@deprecated' "${term}"; then
+    sed -i.bak -e 's/= @deprecated(/= (/' \
+      -e '/^[[:space:]]*@deprecated({});[[:space:]]*$/d' "${term}" &&
+      rm -f "${term}.bak" || { rm -rf "${shim_lib}"; return 1; }
+    if grep -q '@deprecated' "${term}"; then
+      echo "[build_resinator] @deprecated remains in ${term}" >&2
+      rm -rf "${shim_lib}"
+      return 1
+    fi
+  else
+    echo "resinator std shim not needed"
+  fi
+
+  local rc=0
   (
     unset ZIG_LIB_DIR
     cd "${SRC_DIR}/resinator" &&
     "${zig}" build \
+      --zig-lib="${shim_lib}" \
       --prefix "${stage_dir}" \
       -Doptimize=ReleaseSmall \
       -Dtarget="${rtarget}" \
       -Dcpu=baseline 2>&1
-  ) || { echo "[build_resinator] FAILED (zig=${zig})" >&2; return 1; }
+  ) || rc=$?
+  rm -rf "${shim_lib}"
+  if [[ ${rc} -ne 0 ]]; then
+    echo "[build_resinator] FAILED (zig=${zig})" >&2
+    return 1
+  fi
 
   mkdir -p "${bin_dir}" || return 1
   mv "${stage_dir}/bin/resinator${exe_suffix}" "${bin_dir}/${CONDA_TRIPLET}-resinator${exe_suffix}"

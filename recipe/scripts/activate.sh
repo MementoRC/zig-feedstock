@@ -21,6 +21,24 @@ if [[ -n "${_CROSS_TARGET_TRIPLET}" ]]; then
     export ZIG_TARGET_TRIPLET="${_CROSS_TARGET_TRIPLET}"
 fi
 
+# === zig -Dtarget triple for the package's target (native and cross) ===
+_zbt="@ZIG_BUILD_TARGET@"
+if [[ -n "${MACOSX_DEPLOYMENT_TARGET:-}" && "${_zbt}" == *-macos* ]]; then
+    # <arch>-macos[.<ver>][-<abi>]: set the version, keep arch and abi.
+    _zbt_arch="${_zbt%%-macos*}"
+    _zbt_rest="${_zbt#*-macos}"
+    _zbt_tail=""
+    [[ "${_zbt_rest}" == *-* ]] && _zbt_tail="-${_zbt_rest#*-}"
+    _zbt_dep="${MACOSX_DEPLOYMENT_TARGET}"
+    _zbt_major="${_zbt_dep%%.*}"
+    [[ "${_zbt_major}" =~ ^[0-9]+$ ]] || _zbt_major=0
+    # aarch64 macOS floor is 11.0, as in the zig-cc wrapper.
+    [[ "${_zbt_arch}" == aarch64 && $((10#${_zbt_major})) -lt 11 ]] && _zbt_dep="11.0"
+    _zbt="${_zbt_arch}-macos.${_zbt_dep}${_zbt_tail}"
+fi
+export ZIG_BUILD_TARGET="${_zbt}"
+unset _zbt _zbt_arch _zbt_rest _zbt_tail _zbt_dep _zbt_major
+
 # === Wrapper directory (pre-installed at build time) ===
 _wrapper_dir="${CONDA_PREFIX}/bin"
 

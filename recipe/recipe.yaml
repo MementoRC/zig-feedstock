@@ -271,8 +271,8 @@ source:
     target_directory: zig-source
 
   # Backs zig-rc/zig-windres: zig 1708 removed `zig rc` (resinator).
-  - url: https://github.com/squeek502/resinator/archive/658515c562bbe36bcefeb3bd72bcef657817abaf.tar.gz
-    sha256: 9e9868af19891231d99eb25ee05ba53b1b23a352a893101c62cf7bc5a4de4a66
+  - url: https://github.com/squeek502/resinator/archive/9286e49a8dbf8f8e2ecfadec7d7229e3013e46ba.tar.gz
+    sha256: 9b419e8e9728baa255ef7ee5d6b168fe78bf62ca4fc372df5241629a594c8a64
     target_directory: resinator
   # Vendored at zig-pkg/<build.zig.zon hash> so the resinator build is offline.
   - url: https://codeberg.org/ziglang/arocc/archive/d92d31f6b5d872a82a70231e06a3574b30fb2518.tar.gz
@@ -784,6 +784,9 @@ outputs:
           - script:
               env:
                 CI: ${{ "yup, it's CI" if xc_unix_win else "" }}  # rattler-build#2781
+                EXPECTED_ZIG_BUILD_TARGET: ${{ zig_triplet | replace("-windows-msvc", "-windows-gnu") if xc_gnu else zig_triplet }}
+                ZIG_TEST_CROSS_HOST: ${{ "1" if build_platform != target_platform else "0" }}
+                ZIG_EXEC_TRIPLET: ${{ target_triplet if shim_runs_on_target else "" }}
               content:
                 # Verify CONDA_ZIG_BUILD and CONDA_ZIG_HOST are set by activation
                 - if: unix
@@ -813,12 +816,17 @@ outputs:
                     - ${{ "export" if unix else "set" }} PYTHONIOENCODING=utf-8 && python testing/test_zig_toolchain.py
                     - ${{ "export" if unix else "set" }} PYTHONIOENCODING=utf-8 && python testing/test_glibc_as_needed.py
                     - ${{ "export" if unix else "set" }} PYTHONIOENCODING=utf-8 && python testing/test_cxx_runtime.py
-                # the cc wrapper must filter them before forwarding to zig cc.
+                # unix-hosted win lanes run $ZIG on the test host; cross lanes skip on ENOEXEC
+                - if: xc_unix_win
+                  then:
+                    - . "$PREFIX/etc/conda/activate.d/zig_activate.sh"
+                - ${{ "export" if unix else "set" }} PYTHONIOENCODING=utf-8 && python testing/test_zig_build_target.py
                 - if: not unix
                   then:
                     - if: is_cross_compiler
                       then:
                         - set "CONDA_TRIPLET=${{ conda_triplet }}" && testing\test-cross-shim.bat
+                    # /MANIFEST* linker flags: the cc wrapper must filter them before forwarding to zig cc.
                     - echo void f(void){} > %TEMP%\test_manifest.c
                     - ${{ conda_triplet }}-zig-cc -shared -fuse-ld=lld /MANIFEST:NO /MANIFESTUAC:NO -o %TEMP%\test_manifest.dll %TEMP%\test_manifest.c
                     - if not exist %TEMP%\test_manifest.dll exit /b 1
@@ -855,6 +863,7 @@ outputs:
                 - testing/test_zig_toolchain.py
                 - testing/test_glibc_as_needed.py
                 - testing/test_cxx_runtime.py
+                - testing/test_zig_build_target.py
 
           # unix-hosted msvc target: link C/C++ and check COFF imports (CI sets CONDA_BUILD_WINSDK)
           - script:
@@ -1098,6 +1107,30 @@ outputs:
             requirements:
               build:
                 - python >=3.10
+
+          # Patch list vs PATCH_MANIFEST.yaml drift guard; one lane is enough.
+          - if: is_native and xc_l64
+            then:
+              - script:
+                  env:
+                    CI: ${{ "yup, it's CI" if xc_unix_win else "" }}  # rattler-build#2781
+                  content:
+                    - python building/check_patch_manifest.py
+                files:
+                  recipe:
+                    - building/check_patch_manifest.py
+                    - recipe.yaml
+                    - PATCH_MANIFEST.yaml
+                    - PATCH_MAINTENANCE.md
+                    - NOTES.md
+                    - patches/**
+                    - building/**
+                    - testing/**
+                    - scripts/**
+                requirements:
+                  build:
+                    - python >=3.10
+                    - pyyaml
 
   # ==========================================================================
   # METAPACKAGE: zig (native symlinks)

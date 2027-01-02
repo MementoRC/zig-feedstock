@@ -675,11 +675,10 @@ def test_windows_import_libs() -> None:
                 and "SelfInfo" in r.stderr
                 and "increases pointer alignment" in r.stderr
             ):
-                # Suspected upstream zig 0.16.0 stdlib issue (not a regression
-                # here), so this warns instead of failing. See ZIG_RECIPE_LLM_REFERENCE.md S7.
+                # Suspected upstream zig stdlib issue; warn, do not fail.
                 WARN(
                     "windows import libs (-lsynchronization)",
-                    "suspected upstream stdlib issue in zig 0.16.0 "
+                    "suspected upstream zig stdlib issue "
                     "SelfInfo/Windows.zig:670 (@ptrCast without @alignCast) "
                     "— synchronization.def path unreached",
                 )
@@ -727,13 +726,13 @@ def test_win_arm64_entry_point() -> None:
     """Q2 link probe: aarch64-windows console entry symbols resolve.
 
     win-arm64 was never verified to resolve the MinGW console entry points
-    against the 0.16.0 wrapper + arm64 stub set (ZIG_RECIPE_LLM_REFERENCE.md
-    sec 7.2). Cross-link a console exe (main -> mainCRTStartup) and a unicode
+    against the wrapper + arm64 stub set. Cross-link a console exe
+    (main -> mainCRTStartup) and a unicode
     console exe (-municode wmain -> wmainCRTStartup) and assert each links with
     no undefined-symbol error. Linking only -- the arm64 PE is never executed,
     so this is safe under cross/emulated CI.
 
-    A FAIL whose stderr matches the known zig 0.16.0 SelfInfo/libubsan arm64
+    A FAIL whose stderr matches the known zig SelfInfo/libubsan arm64
     bug signature is downgraded to WARN below (mirroring test_windows_import_libs);
     any other failure stays a hard FAIL.
     """
@@ -806,14 +805,14 @@ def test_win_arm64_entry_point() -> None:
                 and "SelfInfo" in r.stderr
                 and "increases pointer alignment" in r.stderr
             ):
-                # Known upstream zig 0.16.0 stdlib bug (cf. test_windows_import_libs):
+                # Known upstream zig stdlib bug (cf. test_windows_import_libs):
                 # SelfInfo/Windows.zig:670 does @ptrCast without @alignCast, tripped by
                 # libubsan's alignment check during sub-compilation for aarch64-windows.
                 # zig errors out before the link step, so entry-symbol resolution
                 # (mainCRTStartup/wmainCRTStartup) cannot be probed until upstream fixes it.
                 WARN(
                     f"win-arm64 {entry} link",
-                    "suspected upstream zig 0.16.0 stdlib bug SelfInfo/Windows.zig:670 "
+                    "suspected upstream zig stdlib bug SelfInfo/Windows.zig:670 "
                     "(@ptrCast without @alignCast) -- libubsan sub-compilation fails "
                     "before link; entry resolution unprobed",
                 )

@@ -13,6 +13,7 @@ unset ZIG_RC
 unset ZIG_LLD
 unset ZIG_FORCE_LOAD_CC
 unset ZIG_FORCE_LOAD_CXX
+unset ZIG_BUILD_TARGET
 
 # === Unset ZIG_LIBCXX only if activation set it ===
 if [[ -n "${_CONDA_ZIG_LIBCXX_AUTO:-}" ]]; then

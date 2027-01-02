@@ -4,7 +4,10 @@ Tracked method doc under `recipe/`. Per-patch facts belong in
 `recipe/PATCH_MANIFEST.yaml`; prose rationale belongs in `recipe/NOTES.md`.
 Both are companion artifacts landing alongside this doc; a new patch gets
 its row/entry there in the same change, or it becomes unfalsifiable
-(section 6).
+(section 6). `building/check_patch_manifest.py` checks patch-set and selector
+parity between recipe.yaml, the manifest and patches/, orphans, duplicate
+rows, and line-number or untracked-doc citations. It does not check NOTES
+entries or symptoms.
 
 ## 1. Why this exists
 
@@ -52,7 +55,7 @@ being ablated -- check the recorded symptom matches before concluding the
 workaround is still needed.
 
 0.17 skips langref on every lane by default (`skip_langref` derives from
-`SKIP_LANGREF`, default `"1"`, recipe.yaml:31). An ablation whose symptom
+`SKIP_LANGREF`, default `"1"`, in recipe.yaml's context block). An ablation whose symptom
 only shows up under langref must explicitly opt in, and on ppc64le a
 langref run is known to cost close to an hour under emulation -- budget
 for it and do not treat its absence from a normal green run as coverage.
@@ -64,20 +67,25 @@ queue a lone file from a unit -- retiring part of one without the rest
 either does nothing (a redundant sibling still carries the load, see
 section 12) or breaks a load-bearing order.
 
-Units grounded on this tree (recipe.yaml patch list, lines 179-251):
+Units grounded on this tree (recipe.yaml `source.patches` list):
 
 - **macho/LLD group** -- `Lld.zig-macho-lld-support`,
   `llvm.zig-lld-ofmt-macho`, `main.zig-fuse-ld-lld-cc-path`,
-  `Config.zig-macho-no-auto-lld`. `macho-lld-support` must apply first;
-  the other three patch or call code it adds.
-- **mingw setjmp/stub ordering** -- `mingw.zig-01-include-setjmp-s` then
-  `mingw.zig-02-arm64-stubs`; the `-01`/`-02` ids encode load-bearing
-  order on `src/libs/mingw.zig` per the recipe.yaml comment at line 192.
+  `Config.zig-macho-no-auto-lld`, `Lld.zig-prefer-shared-libcxx` (osx).
+  `macho-lld-support` must apply first; the other patches patch or call
+  code it adds. The `prefer-shared-libcxx` hunk sits inside `machoLink`,
+  which `macho-lld-support` adds, so removing `macho-lld-support` also
+  requires removing `prefer-shared-libcxx`. The reverse does not hold:
+  `prefer-shared-libcxx` can be removed on its own.
+- **mingw setjmp/stub patches** -- `mingw.zig-01-include-setjmp-s` and
+  `mingw.zig-02-arm64-stubs` edit different hunks of `src/libs/mingw.zig`;
+  `mingw-setjmp-no-crtimp` edits a separate header. The `-01`/`-02` ids
+  are labels; no ordering dependency is known (NOTES.md 1.3).
 - **mingw atexit pair** -- `mingw-crtexe-no-atexit` removes atexit,
   `ucrtbase-export-atexit-alias` restores it under a different symbol;
-  the recipe.yaml comment says explicitly "do not drop one without the
-  other". `gccmain-do-global-ctors-guard` in turn consumes the alias the
-  second patch exports.
+  never drop one without the other. Stock `gccmain.c` already calls
+  atexit, so `gccmain-do-global-ctors-guard` can be dropped or ablated on
+  its own.
 
 If you cannot point to the recipe.yaml lines that couple two patches,
 treat them as independent rows, not a unit.
@@ -93,9 +101,9 @@ is not a WHY.
 ppc64le carries a dedicated 2-patch group (`ppc64le/0001-arch-support`,
 `ppc64le/0002-build-config`, both gated `if: linux`) plus version-floored
 deps not needed elsewhere (`binutils_impl_*` >=2.45, `gcc_impl_*` >=14.3,
-recipe.yaml:389-390, 630-633, 646-649, and `libclang-cpp` in the
-cross-shim test, line 740-742). The DT_NEEDED test (lines 459-466) and
-the PT_PHDR test (lines 482-489) run on ppc64le as a `linux` variant, so
+in several recipe.yaml requirements blocks, and `libclang-cpp` in the
+cross-shim test). The DT_NEEDED test (`testing/test_dtneeded.py`) and
+the PT_PHDR test (`testing/test_dl_iterate_phdr.py`) run on ppc64le as a `linux` variant, so
 those two are covered there. langref, ppc64le's main extra coverage on
 0.16, is OFF by default on every 0.17 lane (section 4) -- a normal green
 ppc64le run says less here than elsewhere, and less than it used to.
@@ -106,10 +114,10 @@ TRACKED under `recipe/`, shipping with the feedstock: `PATCH_MAINTENANCE.md`
 (this file), `NOTES.md` (prose rationale a manifest `ref:` field cites),
 `PATCH_MANIFEST.yaml` (per-patch facts).
 
-UNTRACKED and deliberately local, never committed: `ZIG_RECIPE_LLM_REFERENCE.md`
-(repo root), `recipe/SNAPSHOT_TRIAGE.md`, `recipe/IMPROVEMENTS.md`. Same
-reasoning as `check_patch_relevancy.sh` living outside the repo, in the zig-snapshot-triage skill (section 13):
-these are working documents, not shippable method or fact records.
+Other working documents exist only locally and are never committed; this
+system does not cite them. Same reasoning as `check_patch_relevancy.sh`
+living outside the repo, in the zig-snapshot-triage skill (section 13):
+they are not shippable method or fact records.
 
 ## 9. Writing a drop-when condition
 
@@ -119,9 +127,9 @@ SYMPTOM DISAPPEARING, never against a predicted upstream remedy.
 
 Grounded example already in this recipe: `target.zig-glibc-needs-libunwind.patch`
 is commented "Drop when conda-forge linux glibc floor reaches a version
-that no longer forces libunwind" (recipe.yaml:206), and
+that no longer forces libunwind" (NOTES.md 1.5), and
 `target.zig-ppc64le-glibc-2.17-min.patch` similarly names "conda-forge
-ppc64le glibc floor reaches 2.18 or higher" (recipe.yaml:209). Both name
+ppc64le glibc floor reaches 2.18 or higher" (NOTES.md 1.6). Both name
 an external, checkable floor, not an implementation -- copy that shape. A
 condition naming a specific upstream implementation detail instead can
 end up permanently unretirable even after the underlying problem is
@@ -129,15 +137,16 @@ solved a different way.
 
 ## 10. The test suite is a third source of justification
 
-A patch's WHY can live in three places: the patch file, the reference
-doc, and THE RECIPE'S OWN TEST SUITE. A patch with a dedicated test is
+A patch's WHY can live in three places: the patch file, the tracked
+prose (`recipe/NOTES.md`), and THE RECIPE'S OWN TEST SUITE. A patch with a dedicated test is
 defended -- the test is the symptom, encoded executably, re-checked every
 lane, every run.
 
 Grounded on this tree: `Lld.zig-prefer-shared-libcxx` is covered by
-`testing/test_libcxx_shared.py` (recipe.yaml:417-434, osx only), and
-`main.zig-fuse-ld-lld-cc-path` is covered by the `-fuse-ld=lld` test at
-recipe.yaml:546-570. Both run on every applicable lane.
+`testing/test_libcxx_shared.py` (osx only), and
+`main.zig-fuse-ld-lld-cc-path` is covered by the `-fuse-ld=lld` test in
+recipe.yaml's test list. Both run on every applicable lane; the osx
+`-fuse-ld=lld` branch passes either way, so it does not prove LLD coverage.
 
 Consequence for ablation design: a patch with a live test CANNOT be
 bundled into another unit's ablation, because removing it reddens every
@@ -181,7 +190,7 @@ RULE: assert that a mechanism EXECUTED, not merely that the lane is
 green. Emit an unconditional log line when it runs, and check for that
 line. A diagnostic gated behind a debug flag CI never sets is not a
 diagnostic. `DEBUG_ZIG_BUILD` defaults to `"0"` in this recipe
-(recipe.yaml:341 and :622, both `env.get("DEBUG_ZIG_BUILD", default="0")`),
+(both build scripts use `env.get("DEBUG_ZIG_BUILD", default="0")`),
 and CI does not override it -- so anything gated on it is unseen there.
 
 WARNING, 0.17+-specific and do not "fix" it: never run errexit and xtrace
@@ -201,7 +210,7 @@ high-value log lines to unconditional instead of un-gating everything.
 Four sources are written down: patch file, tracked prose (`recipe/NOTES.md`),
 test suite, recipe.yaml comments. A fifth is not written down anywhere --
 what the maintainer knows. The ld-script trio (`link.zig-01/02/03`,
-`if: linux`, recipe.yaml:203-205) is DEFENSIBLE because conda-forge's
+`if: linux` group in recipe.yaml) is DEFENSIBLE because conda-forge's
 glibc ships `libc.so` as a GNU ld script, and that fact appears in NO
 source in this repo.
 
@@ -224,8 +233,8 @@ may have had no rationale of its own -- only proximity to the thing you
 just deleted. After any retirement, ask what else lived in that block and
 whether its justification died with the neighbour.
 
-This tree already has two comment-coupled pairs where that risk is live:
-the mingw setjmp/stub ordering pair and the mingw atexit pair (section 5).
+This tree already has two comment-coupled units where that risk is live:
+the macho/LLD group and the mingw atexit pair (section 5).
 Retiring either half without checking the paired comment leaves the
 survivor's constraint undocumented even though the patch itself is
 unchanged.
@@ -242,31 +251,31 @@ Evidence: the 0.17.0 transition on conda-forge/main, commits abdc2ec0
 (build 0), 2975c77a (upstream-binary bootstrap fix), e03ecc93 (build 1).
 Dev values are from recipe/recipe.yaml and recipe/variants.yaml now.
 
-1. Source (recipe.yaml:196). Dev: `ziglang.org/builds/zig-${{ version }}-dev.${{ snapshot }}.tar.xz`.
+1. Source (first `source` entry). Dev: `ziglang.org/builds/zig-${{ version }}-dev.${{ snapshot }}.tar.xz`.
    0.17.0: `ziglang.org/download/${{ version }}/zig-${{ version }}.tar.xz`, new
    sha256. Same swap for every `bootstrap_via_upstream` tarball (`zig-<arch>-<os>-${{ version }}.tar.xz`/`.zip`).
-2. Version (:7). Dev `"0.18.0"` already; 0.17.0 release kept the number.
+2. Version (`context.version`). Dev `"0.18.0"` already; 0.17.0 release kept the number.
    Drop `snapshot`, which only serves the dev url and build string. It also
-   feeds `ZIG_SNAPSHOT` (recipe.yaml:355), which the build-number guard in
-   recipe/build.sh:36-53 uses to require build_number in `<ordinal>0..9`; remove or
+   feeds `ZIG_SNAPSHOT` (the zig_impl build script env), which the build-number
+   guard in the prologue of `recipe/build.sh` uses to require build_number in `<ordinal>0..9`; remove or
    adjust that guard at release, else it skips (no ordinal) or rejects the reset build number.
-3. build_number (:5). Dev `20510` (`<snapshot><rev>`). 0.17.0 reset to `0`,
+3. build_number (`context.build_number`). Dev `<snapshot><rev>` (e.g. `20930`). 0.17.0 reset to `0`,
    then `1` (build 1 = first self-bootstrapped). main now holds `0.17.1` at 4.
-4. Build string (:321). Dev `${hash}_${snapshot|replace}_${build_number}`.
+4. Build string (`build.string`). Dev `${hash}_${snapshot|replace}_${build_number}`.
    0.17.0: `${hash}_${build_number}`.
-5. Bootstrap pin (:12-15). Dev `snapshot_ref` "1851", `build_ref` "18510",
+5. Bootstrap pin (`zig_impl_pin` in the context block). Dev `snapshot_ref` "1851", `build_ref` "18510",
    `zig_impl_pin` keyed on `build="*_<snapshot_ref>_*"`. Build 0 of 0.17.0
    pinned the last zig_impl on zig_dev (`bootstrap_snapshot_ref` 2320,
    `bootstrap_build_ref` 23202), then 2975c77a set `bootstrap_via_upstream: true`
    because the dev compiler could not build the release std. Build 1
    (e03ecc93): `bootstrap_build_ref` "0", `zig_impl_pin` =
    `[version="==${{ version }}", build_number=">=0"]`, `bootstrap_via_upstream: false`.
-6. Cross-wrapper run pin (:15, :668). Dev uses `zig_impl_run_pin`
+6. Cross-wrapper run pin (`zig_impl_run_pin`, the cross-compiler run dep of `zig_<xtarget>`). Dev uses `zig_impl_run_pin`
    (`0.18.* *_1851_*`). 0.17.0 main: `zig_impl_${{ xc_build_platform }}[version="${{ abi_version }}.*"]`;
    `zig_impl_run_pin` and `bootstrap_version` no longer exist there.
-7. abi_version (:8) and run_exports: unchanged. Both tracks use
+7. abi_version and run_exports: unchanged. Both tracks use
    `(version|split("."))[:2]` and `pin_subpackage("zig", upper_bound="x.x.x")`.
-8. Upload label (recipe/variants.yaml:1-4). Dev: `channel_sources` =
+8. Upload label (the `channel_sources`/`channel_targets` keys of recipe/variants.yaml). Dev: `channel_sources` =
    `conda-forge/label/zig_dev,conda-forge`, `channel_targets` = `conda-forge zig_dev`.
    Release: main's rendered .ci_support has `channel_targets: conda-forge main`
    and no zig_dev source. The source was removed at build 1 (e03ecc93), once

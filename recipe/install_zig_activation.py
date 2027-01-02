@@ -43,9 +43,7 @@ def main():
     recipe_dir = Path(os.environ.get("RECIPE_DIR", Path(__file__).parent))
     zig_triplet = os.environ.get("ZIG_TRIPLET", "native")
     conda_triplet = os.environ.get("CONDA_TRIPLET", "")
-    # Both booleans are capitalization-normalized: rattler-build's jinja-boolean
-    # serialization is version-dependent and a mismatch fails silently. See
-    # ZIG_RECIPE_LLM_REFERENCE.md §3 "Activation env-var contract".
+    # Booleans are case-normalized: rattler-build's serialization varies by version.
     cross_compiler = os.environ.get("CROSS_COMPILER", "false").strip().lower()
     shim_on_target = os.environ.get("SHIM_RUNS_ON_TARGET", "false").strip().lower() == "true"
 
@@ -348,9 +346,15 @@ def install_activation_scripts(
     conda_zig_build = f"{native_triplet}-zig"
     conda_zig_host = f"{conda_triplet}-zig"
 
+    # Wrappers take the msvc triplet; the gnu variant's build target is gnu.
+    build_target = zig_triplet
+    if os.environ.get("ZIG_FEEDSTOCK_WIN_ABI") == "gnu":
+        build_target = build_target.replace("-windows-msvc", "-windows-gnu")
+
     scripts_dir = recipe_dir / "scripts"
     replacements = {
         "@ZIG_TRIPLET@": zig_triplet,
+        "@ZIG_BUILD_TARGET@": build_target,
         "@CONDA_TRIPLET@": conda_triplet,
         "@CROSS_TARGET_TRIPLET@": cross_target_triplet,
         "@CONDA_ZIG_BUILD@": conda_zig_build,
