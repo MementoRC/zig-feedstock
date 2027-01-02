@@ -413,12 +413,12 @@ fi
 # --- Two-stage bootstrap for linux-ppc64le with upstream bootstrap ---
 #
 # When bootstrap_via_upstream=true (proxied by zig-bootstrap/ dir presence),
-# the upstream linux-64 zig bootstrap binary lacks our ppc64le LdScript support
+# the upstream zig bootstrap binary for the build host (linux-aarch64 in CI) lacks our ppc64le LdScript support
 # and DWARF64 eh_frame skip patches.  Those missing patches cause panics during
 # the ppc64le cross-compile of zig itself.
 #
-# Fix: build a native linux-64 zig from our PATCHED source first (Stage 1),
-# using the upstream bootstrap which works fine for x86_64-linux-gnu.  Then
+# Fix: build a native zig (build host arch) from our PATCHED source first
+# (Stage 1), using the upstream bootstrap, which works fine natively.  Then
 # use THAT patched-native zig as the bootstrap for the ppc64le cross-compile
 # (Stage 2).
 #
